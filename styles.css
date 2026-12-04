@@ -26,8 +26,8 @@
 .turn-forward .turn-front{box-shadow:inset 14px 0 22px -22px #000}
 .turn-backward .turn-front{box-shadow:inset -14px 0 22px -22px #000}
 .turn-shadow{position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;background:linear-gradient(90deg,#0000 15%,#0002 72%,#0005 100%);backface-visibility:hidden}
-.turn-forward.is-turning .turn-shadow{opacity:.85}
-.turn-backward.is-turning .turn-shadow{opacity:.65;transform:scaleX(-1)}
+.turn-forward.is-turning .turn-shadow,.turn-forward.is-animating .turn-shadow{opacity:.85}
+.turn-backward.is-turning .turn-shadow,.turn-backward.is-animating .turn-shadow{opacity:.65;transform:scaleX(-1)}
 .book-viewport.is-single{width:min(90vw,560px,calc((100vh - 160px)*.7727));aspect-ratio:612/792;max-height:calc(100vh - 150px)}
 .book-viewport.is-single .book-static{display:block}
 .book-viewport.is-single .paper-left,.book-viewport.is-single .paper-right,.book-viewport.is-single .book-spine{display:none}
@@ -56,5 +56,5 @@
   .nav-btn{min-width:94px;padding:9px 12px}
   .page-status{min-width:70px;font-size:14px}
 }
-@media(prefers-reduced-motion:reduce){.turn-sheet{transition-duration:1ms}}
+@media(prefers-reduced-motion:reduce){.turn-sheet{transition-duration:650ms}}
 .turn-sheet.preparing{visibility:hidden}
