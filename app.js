@@ -233,57 +233,42 @@
     });
   }
 
-  async function playTurnAnimation(degrees) {
-    // Keep the finished animation applied until the destination page has
-    // been painted underneath the turning sheet.
-    el.turn.classList.add('is-animating');
-
-    if (typeof el.turn.animate !== 'function') {
-      const finished = waitForTurn();
-      el.turn.classList.add('is-turning');
-      await finished;
-      return null;
-    }
-
-    const animation = el.turn.animate(
-      [
-        { transform: 'rotateY(0deg)' },
-        { transform: `rotateY(${degrees}deg)` }
-      ],
-      {
-        duration: TURN_MS,
-        easing: 'cubic-bezier(.2,.68,.16,1)',
-        fill: 'forwards'
-      }
-    );
-
-    await animation.finished;
-    return animation;
+  function nextFrame() {
+    return new Promise(resolve => window.requestAnimationFrame(resolve));
   }
 
-  function clearTurnSheet(animation) {
-    // Hide the overlay only after the destination canvas is ready. Cancelling
-    // the WAAPI effect before hiding it would restore rotateY(0deg) too early.
+  async function playTurnAnimation(degrees) {
+    // Drive the 3D transform directly on every animation frame. This avoids
+    // CSS transition and Web Animations fill/cancel timing differences.
+    el.turn.classList.add('is-animating');
+    el.turn.style.transition = 'none';
+    el.turn.style.transform = 'rotateY(0deg)';
+    void el.turn.offsetWidth;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = reducedMotion ? 650 : TURN_MS;
+    const startTime = performance.now();
+
+    await new Promise(resolve => {
+      function drawFrame(now) {
+        const progress = Math.min(1, Math.max(0, (now - startTime) / duration));
+        const eased = progress < 0.5
+          ? 4 * progress * progress * progress
+          : 1 - Math.pow(-2 * progress + 2, 3) / 2;
+
+        el.turn.style.transform = `rotateY(${degrees * eased}deg)`;
+        if (progress < 1) window.requestAnimationFrame(drawFrame);
+        else resolve();
+      }
+      window.requestAnimationFrame(drawFrame);
+    });
+  }
+
+  function clearTurnSheet() {
+    // Hide the turning sheet only after the destination page is ready.
     el.turn.className = 'turn-sheet';
     el.turn.style.transform = '';
-    if (animation) animation.cancel();
-  }
-
-  function waitForTurn() {
-    return new Promise(resolve => {
-      let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        el.turn.removeEventListener('transitionend', onEnd);
-        resolve();
-      };
-      const onEnd = event => {
-        if (event.target === el.turn && event.propertyName === 'transform') finish();
-      };
-      el.turn.addEventListener('transitionend', onEnd);
-      window.setTimeout(finish, TURN_MS + 180);
-    });
+    el.turn.style.transition = '';
   }
 
   async function flipSpread(direction) {
@@ -297,9 +282,7 @@
     const next = spreads[nextIndex];
     const forward = direction > 0;
 
-    let turnAnimation = null;
     try {
-      // Paint the underneath spread and both sides of the turning sheet first.
       const underSpread = forward
         ? { left: current.left, right: next.right }
         : { left: next.left, right: current.right };
@@ -314,19 +297,17 @@
       ]);
 
       el.turn.classList.remove('preparing');
-      void el.turn.offsetWidth;
-      await new Promise(resolve => requestAnimationFrame(() => resolve()));
-      turnAnimation = await playTurnAnimation(forward ? -180 : 180);
+      await nextFrame();
+      await playTurnAnimation(forward ? -180 : 180);
 
-      // Keep the turned sheet visible while the final spread is painted.
+      // Keep the turned sheet visible until the destination spread is drawn.
       spreadIndex = nextIndex;
       await paintSpread(spreads[spreadIndex]);
-      clearTurnSheet(turnAnimation);
-      turnAnimation = null;
+      clearTurnSheet();
     } catch (error) {
       setError(`A page could not be displayed: ${error.message || error}`);
     } finally {
-      clearTurnSheet(turnAnimation);
+      clearTurnSheet();
       isAnimating = false;
       updateControls();
       const spread = spreads[spreadIndex];
@@ -344,7 +325,6 @@
     const forward = direction > 0;
     const currentPage = singlePage;
 
-    let turnAnimation = null;
     try {
       el.turn.className = `turn-sheet is-visible preparing single-turn ${forward ? 'turn-forward' : 'turn-backward'}`;
       await Promise.all([
@@ -354,32 +334,19 @@
       ]);
 
       el.turn.classList.remove('preparing');
-      void el.turn.offsetWidth;
-      await new Promise(resolve => requestAnimationFrame(() => resolve()));
-      turnAnimation = await playTurnAnimation(forward ? -180 : 180);
+      await nextFrame();
+      await playTurnAnimation(forward ? -180 : 180);
 
-      // The single-page canvas already contains nextPage beneath the sheet.
       singlePage = nextPage;
-      clearTurnSheet(turnAnimation);
-      turnAnimation = null;
+      clearTurnSheet();
     } catch (error) {
       setError(`A page could not be displayed: ${error.message || error}`);
     } finally {
-      clearTurnSheet(turnAnimation);
+      clearTurnSheet();
       isAnimating = false;
       updateControls();
       warmPages([singlePage - 2, singlePage - 1, singlePage + 1, singlePage + 2]);
     }
-  }
-
-  function nextPage() {
-    if (mode === 'single') return flipSingle(1);
-    return flipSpread(1);
-  }
-
-  function previousPage() {
-    if (mode === 'single') return flipSingle(-1);
-    return flipSpread(-1);
   }
 
   async function loadMagazine() {
