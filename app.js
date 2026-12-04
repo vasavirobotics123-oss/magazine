@@ -234,16 +234,15 @@
   }
 
   async function playTurnAnimation(degrees) {
-    // Use the Web Animations API so the page turn is not dependent on a CSS
-    // transition being picked up after the sheet is made visible.
+    // Keep the finished animation applied until the destination page has
+    // been painted underneath the turning sheet.
     el.turn.classList.add('is-animating');
 
     if (typeof el.turn.animate !== 'function') {
       const finished = waitForTurn();
       el.turn.classList.add('is-turning');
       await finished;
-      el.turn.classList.remove('is-turning', 'is-animating');
-      return;
+      return null;
     }
 
     const animation = el.turn.animate(
@@ -258,12 +257,16 @@
       }
     );
 
-    try {
-      await animation.finished;
-    } finally {
-      animation.cancel();
-      el.turn.classList.remove('is-animating');
-    }
+    await animation.finished;
+    return animation;
+  }
+
+  function clearTurnSheet(animation) {
+    // Hide the overlay only after the destination canvas is ready. Cancelling
+    // the WAAPI effect before hiding it would restore rotateY(0deg) too early.
+    el.turn.className = 'turn-sheet';
+    el.turn.style.transform = '';
+    if (animation) animation.cancel();
   }
 
   function waitForTurn() {
@@ -294,8 +297,9 @@
     const next = spreads[nextIndex];
     const forward = direction > 0;
 
+    let turnAnimation = null;
     try {
-      // The static pages form the sheet underneath the turning leaf.
+      // Paint the underneath spread and both sides of the turning sheet first.
       const underSpread = forward
         ? { left: current.left, right: next.right }
         : { left: next.left, right: current.right };
@@ -310,18 +314,19 @@
       ]);
 
       el.turn.classList.remove('preparing');
-      // Give the browser a paint frame with the sheet in its starting position.
       void el.turn.offsetWidth;
       await new Promise(resolve => requestAnimationFrame(() => resolve()));
-      await playTurnAnimation(forward ? -180 : 180);
+      turnAnimation = await playTurnAnimation(forward ? -180 : 180);
 
+      // Keep the turned sheet visible while the final spread is painted.
       spreadIndex = nextIndex;
-      el.turn.className = 'turn-sheet';
-      el.turn.style.transform = '';
       await paintSpread(spreads[spreadIndex]);
+      clearTurnSheet(turnAnimation);
+      turnAnimation = null;
     } catch (error) {
       setError(`A page could not be displayed: ${error.message || error}`);
     } finally {
+      clearTurnSheet(turnAnimation);
       isAnimating = false;
       updateControls();
       const spread = spreads[spreadIndex];
@@ -339,6 +344,7 @@
     const forward = direction > 0;
     const currentPage = singlePage;
 
+    let turnAnimation = null;
     try {
       el.turn.className = `turn-sheet is-visible preparing single-turn ${forward ? 'turn-forward' : 'turn-backward'}`;
       await Promise.all([
@@ -350,15 +356,16 @@
       el.turn.classList.remove('preparing');
       void el.turn.offsetWidth;
       await new Promise(resolve => requestAnimationFrame(() => resolve()));
-      await playTurnAnimation(forward ? -180 : 180);
+      turnAnimation = await playTurnAnimation(forward ? -180 : 180);
 
+      // The single-page canvas already contains nextPage beneath the sheet.
       singlePage = nextPage;
-      el.turn.className = 'turn-sheet';
-      el.turn.style.transform = '';
-      await paintSingle(singlePage);
+      clearTurnSheet(turnAnimation);
+      turnAnimation = null;
     } catch (error) {
       setError(`A page could not be displayed: ${error.message || error}`);
     } finally {
+      clearTurnSheet(turnAnimation);
       isAnimating = false;
       updateControls();
       warmPages([singlePage - 2, singlePage - 1, singlePage + 1, singlePage + 2]);
