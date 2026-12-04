@@ -1,5 +1,5 @@
 /* Vasavi Magazine offline cache — versioned shell for the rebuilt reader. */
-const CACHE_VERSION = 'vasavi-magazine-reader-v5';
+const CACHE_VERSION = 'vasavi-magazine-reader-v6';
 const APP_CACHE = `${CACHE_VERSION}-app`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const APP_FILES = [
@@ -7,7 +7,7 @@ const APP_FILES = [
   './index.html',
   './styles.css?v=6',
   './config.js?v=3',
-  './app.js?v=6',
+  './app.js?v=7',
   './cover.png',
   './magzine.pdf.pdf'
 ];
