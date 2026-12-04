@@ -233,6 +233,39 @@
     });
   }
 
+  async function playTurnAnimation(degrees) {
+    // Use the Web Animations API so the page turn is not dependent on a CSS
+    // transition being picked up after the sheet is made visible.
+    el.turn.classList.add('is-animating');
+
+    if (typeof el.turn.animate !== 'function') {
+      const finished = waitForTurn();
+      el.turn.classList.add('is-turning');
+      await finished;
+      el.turn.classList.remove('is-turning', 'is-animating');
+      return;
+    }
+
+    const animation = el.turn.animate(
+      [
+        { transform: 'rotateY(0deg)' },
+        { transform: `rotateY(${degrees}deg)` }
+      ],
+      {
+        duration: TURN_MS,
+        easing: 'cubic-bezier(.2,.68,.16,1)',
+        fill: 'forwards'
+      }
+    );
+
+    try {
+      await animation.finished;
+    } finally {
+      animation.cancel();
+      el.turn.classList.remove('is-animating');
+    }
+  }
+
   function waitForTurn() {
     return new Promise(resolve => {
       let finished = false;
@@ -277,12 +310,10 @@
       ]);
 
       el.turn.classList.remove('preparing');
-      // Force layout so the browser records the unturned starting position.
+      // Give the browser a paint frame with the sheet in its starting position.
       void el.turn.offsetWidth;
-      await new Promise(requestAnimationFrame);
-      const turnFinished = waitForTurn();
-      el.turn.classList.add('is-turning');
-      await turnFinished;
+      await new Promise(resolve => requestAnimationFrame(() => resolve()));
+      await playTurnAnimation(forward ? -180 : 180);
 
       spreadIndex = nextIndex;
       el.turn.className = 'turn-sheet';
@@ -318,10 +349,8 @@
 
       el.turn.classList.remove('preparing');
       void el.turn.offsetWidth;
-      await new Promise(requestAnimationFrame);
-      const turnFinished = waitForTurn();
-      el.turn.classList.add('is-turning');
-      await turnFinished;
+      await new Promise(resolve => requestAnimationFrame(() => resolve()));
+      await playTurnAnimation(forward ? -180 : 180);
 
       singlePage = nextPage;
       el.turn.className = 'turn-sheet';
