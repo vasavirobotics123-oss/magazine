@@ -349,6 +349,18 @@
     }
   }
 
+  function nextPage() {
+    if (!pdfDocument || isAnimating) return;
+    if (mode === 'single') return flipSingle(1);
+    return flipSpread(1);
+  }
+
+  function previousPage() {
+    if (!pdfDocument || isAnimating) return;
+    if (mode === 'single') return flipSingle(-1);
+    return flipSpread(-1);
+  }
+
   async function loadMagazine() {
     if (hasOpenedOnce) return refreshVisiblePages();
     try {
